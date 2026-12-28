@@ -23,6 +23,43 @@ df['time_slot'] = df["date"].dt.strftime("%H:%M")  #hh:mm from starttime, same a
 df['day'] = df['date'].dt.day_name()  #day as name
 df['day #'] = ((df['date'].dt.day_of_week-3)%7)+1 #event day as number,  thurs = day 1   
 
+#sort by start time
+df = df.sort_values(['day','date','room','title']) 
+
+# simpify room names to split out physical room from event room
+
+testdf = pd.DataFrame(
+                    {'room': ['Pathfinder Society (National Harbor 12/13)', 
+                            'Starfinder Society (National Harbor 12/13)', 
+                            'Belvedere Lobby Bar','Arcade - Tournaments 1 (Expo Hall D)',
+                            'Arcade - Tournaments 2 (Expo Hall D)', 
+                            'Arcade - Tournaments 3 (Expo Hall D)',
+                            'Arcade - Tournaments 4(Expo Hall D)']}
+                    )
+
+# 1. Extract "name 1" (outside) and "name 2" (inside parentheses)
+extracted = testdf['room'].str.extract(r'^(.*?)(?:\s*\((.*?)\))?$')
+extracted.columns = ['name_1', 'name_2']
+
+room_has_event_name = testdf["room"].str.endswith(")") & testdf["room"].str.contains("(", regex=False)
+room_sep = testdf["room"].str.partition("(")
+room_sep[2]=room_sep[2].str.rpartition(")")[0]
+
+# 3. Assign Group 1 and Group 2 based on the condition
+testdf["group_1"] = room_sep[0].str.rstrip().where(room_has_event_name, testdf["room"])
+testdf["group_2"] = room_sep[2].str[:-1].where(room_has_event_name, None)
+
+
+# 2. Identify rows where "(name 2)" was missing (resulting in NaN)
+missing_mask = extracted['name_2'].isna()
+
+# 3. Shift "name_1" to "name_2" and replace "name_1" with an empty string
+extracted.loc[missing_mask, 'name_2'] = extracted.loc[missing_mask, 'name_1']
+extracted.loc[missing_mask, 'name_1'] = ''
+
+# Combine back into your original DataFrame
+testdf = pd.concat([testdf, extracted], axis=1)
+
 
 # FIXME check for duplicate bookings (multiple events in large space 
 # or during long event and not individually scheduled)
