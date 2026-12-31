@@ -37,29 +37,18 @@ testdf = pd.DataFrame(
                             'Arcade - Tournaments 4(Expo Hall D)']}
                     )
 
-# 1. Extract "name 1" (outside) and "name 2" (inside parentheses)
-extracted = testdf['room'].str.extract(r'^(.*?)(?:\s*\((.*?)\))?$')
-extracted.columns = ['name_1', 'name_2']
+# 1. Separate magname and gaylordname (inside parentheses)
+room_has_event_name = df["room"].str.endswith(")") & df["room"].str.contains("(", regex=False)
+room_sep = df["room"].str.partition("(")  # pull mag room name into 1st column, ( into 2nd, gaylord name into 3rd
+room_sep[2] = room_sep[2].str.rpartition(")")[0]  # drop trailing ) from col 3
+room_sep[2] = room_sep[0].mask(room_has_event_name,room_sep[2]) # if no magname move single name to gaylord name col
+room_sep[0] = room_sep[0].where(room_has_event_name, "") # then replace it with "" in magname column
+#room_sep.columns = ["mag room name", "paren", "gaylord room"]
 
-room_has_event_name = testdf["room"].str.endswith(")") & testdf["room"].str.contains("(", regex=False)
-room_sep = testdf["room"].str.partition("(")
-room_sep[2]=room_sep[2].str.rpartition(")")[0]
-
-# 3. Assign Group 1 and Group 2 based on the condition
-testdf["group_1"] = room_sep[0].str.rstrip().where(room_has_event_name, testdf["room"])
-testdf["group_2"] = room_sep[2].str[:-1].where(room_has_event_name, None)
-
-
-# 2. Identify rows where "(name 2)" was missing (resulting in NaN)
-missing_mask = extracted['name_2'].isna()
-
-# 3. Shift "name_1" to "name_2" and replace "name_1" with an empty string
-extracted.loc[missing_mask, 'name_2'] = extracted.loc[missing_mask, 'name_1']
-extracted.loc[missing_mask, 'name_1'] = ''
 
 # Combine back into your original DataFrame
-testdf = pd.concat([testdf, extracted], axis=1)
-
+# df = pd.concat([df, room_sep[['mag room name', 'gaylord room']]], axis=1)
+df[['mag function space', 'gaylord room']] = room_sep[[0, 2]]
 
 # FIXME check for duplicate bookings (multiple events in large space 
 # or during long event and not individually scheduled)
