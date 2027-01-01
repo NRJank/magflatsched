@@ -36,23 +36,46 @@ testdf = pd.DataFrame(
                             'Arcade - Tournaments 3 (Expo Hall D)',
                             'Arcade - Tournaments 4(Expo Hall D)']}
                     )
-
-# 1. Separate magname and gaylordname (inside parentheses)
+# Separate magname and gaylordname (inside parentheses), make new columns
 room_has_event_name = df["room"].str.endswith(")") & df["room"].str.contains("(", regex=False)
-room_sep = df["room"].str.partition("(")  # pull mag room name into 1st column, ( into 2nd, gaylord name into 3rd
-room_sep[2] = room_sep[2].str.rpartition(")")[0]  # drop trailing ) from col 3
-room_sep[2] = room_sep[0].mask(room_has_event_name,room_sep[2]) # if no magname move single name to gaylord name col
-room_sep[0] = room_sep[0].where(room_has_event_name, "") # then replace it with "" in magname column
-#room_sep.columns = ["mag room name", "paren", "gaylord room"]
+room_sep = df["room"].str.partition("(").set_axis(['magname', 'sep', 'gaylordname'], axis=1)  # pull mag room name into 1st column, ( into 2nd, gaylord name into 3rd
+room_sep['gaylordname'] = room_sep['gaylordname'].str.rpartition(")")[0]  # drop trailing ) from col 3
+room_sep['gaylordname'] = room_sep['magname'].mask(room_has_event_name,room_sep['gaylordname']) # if no magname move single name to gaylord name col
+room_sep['magname'] = room_sep['magname'].where(room_has_event_name, "") # then replace it with "" in magname column
+
+room_sep['how many'] = room_sep.groupby('gaylordname')['magname'].transform('nunique')
 
 
-# Combine back into your original DataFrame
-# df = pd.concat([df, room_sep[['mag room name', 'gaylord room']]], axis=1)
-df[['mag function space', 'gaylord room']] = room_sep[[0, 2]]
+df[['mag function space', 'gaylord room', 'mag fns sharing gaylord rm']] = room_sep[['magname', 'gaylordname','how many']]
+
+
+# simplify day split - break events at midnight into two events. Add start time to secoond part name?
+
+
+
+
+
+def split_midnight_events(df):
+    rows = []
+    for _, row in df.iterrows():
+        curr_start = row["start"]
+        while curr_start.date() < row["end"].date():
+            end_of_day = pd.Timestamp.combine(curr_start.date(), pd.Timestamp.max.time()).floor("min")
+            new_row = row.copy()
+            new_row["start"] = curr_start
+            new_row["end"] = end_of_day
+            new_row["title"] = f"{row['title']} (cont. ?)"
+            rows.append(new_row)
+            curr_start = pd.Timestamp.combine(curr_start.date() + pd.Timedelta(days=1), pd.Timestamp.min.time())
+        
+        last_row = row.copy()
+        last_row["start"] = curr_start
+        rows.append(last_row)
+    return pd.DataFrame(rows)
+
 
 # FIXME check for duplicate bookings (multiple events in large space 
 # or during long event and not individually scheduled)
-
 
 #just do day 1 for now.  need to split over midnight later
 df1 = df[df["day #"] == 1]
