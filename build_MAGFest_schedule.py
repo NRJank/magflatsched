@@ -62,7 +62,6 @@ def split_midnight_events(df):
 
     df = pd.concat([df,splits], ignore_index=True)
 
-
     ## after first split check for anything with duration >24, rerun recursively
     next_midnight = df['date'].dt.normalize() + pd.Timedelta(days=1)
     must_split = df['end'] > next_midnight
@@ -71,6 +70,22 @@ def split_midnight_events(df):
         df = split_midnight_events(df)
     
     return df
+
+def timeable_to_excelfile(df, filename):
+    #dump to a simple excel file 1 day per sheet
+
+    for day in range(1,1+max(df['day #'])):
+        timetable = pd.pivot_table(df[df["day #"] == day],
+                                index="time_slot", columns="room",
+                                values="title",
+                                fill_value = '',
+                                aggfunc=lambda x: list(x.dropna().unique()))
+        if day == 1:
+            with pd.ExcelWriter(filename) as writer:
+                timetable.to_excel(writer, sheet_name=f'Day {day}' )
+        else:
+            with pd.ExcelWriter(filename, mode="a") as writer:
+                timetable.to_excel(writer, sheet_name=f'Day {day}' )
 
 
 
@@ -100,31 +115,27 @@ if __name__ == "__main__":
     #                      }
     #                     )
 
-    testtimesdf = pd.DataFrame([
-                        {"event": "one -no", "date": "2027-01-07T10:00:00-05:00", "duration": "2:00"},
-                        {"event": "two-yes", "date": "2027-01-07T22:00:00-05:00", "duration": "4:00"},
-                        {"event": "three-no", "date": "2027-01-07T23:00:00-05:00", "duration": "1:00"},
-                        {"event": "four-yes", "date": "2027-01-07T10:00:00-05:00", "duration": "48:00"},
-                        {"event": "five-yes", "date": "2027-01-07T23:00:00-05:00", "duration": "25:00"},
-                        ])
-    testtimesdf = parse_datesandtimes(testtimesdf) 
+    # testtimesdf = pd.DataFrame([
+    #                     {"event": "one -no", "date": "2027-01-07T10:00:00-05:00", "duration": "2:00"},
+    #                     {"event": "two-yes", "date": "2027-01-07T22:00:00-05:00", "duration": "4:00"},
+    #                     {"event": "three-no", "date": "2027-01-07T23:00:00-05:00", "duration": "1:00"},
+    #                     {"event": "four-yes", "date": "2027-01-07T10:00:00-05:00", "duration": "48:00"},
+    #                     {"event": "five-yes", "date": "2027-01-07T23:00:00-05:00", "duration": "25:00"},
+    #                     ])
+    # testtimesdf = parse_datesandtimes(testtimesdf) 
 
     # simplify day split - break events at midnight into two events. Add start time to secoond part name?
     df = split_midnight_events(df)
 
-
     # FIXME check for duplicate bookings (multiple events in large space 
     # or during long event and not individually scheduled)
 
-    #just do day 1 for now.  need to split over midnight later
-    df1 = df[df["day #"] == 1]
-    timetable1 = pd.pivot_table(df1,
-                                index="time_slot", columns="room",
-                                values="title",
-                                fill_value = '',
-                                aggfunc=lambda x: list(x.dropna().unique()))
+    ### OUTPUT
 
-    timetable1.to_excel("conference_schedule.xlsx")
+    #simle excel file
+    timeable_to_excelfile(df, 'conference_schedule.xlsx')
+
+#    timetable1.to_excel("conference_schedule.xlsx")
 
 
 
